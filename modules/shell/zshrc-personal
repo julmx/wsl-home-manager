@@ -3,6 +3,24 @@
 
 # Session Proton Pass et agent SSH du coffre CLI.
 proton-cli-login() {
+  local pat_dir="${XDG_CONFIG_HOME:-$HOME/.config}/proton-pass-cli"
+  local pat_file="$pat_dir/pat"
+  local force_update=0
+
+  case "${1:-}" in
+    "") ;;
+    -u|--update) force_update=1 ;;
+    *)
+      printf 'Usage: proton-cli-login [-u|--update]\n' >&2
+      return 2
+      ;;
+  esac
+
+  if (( ! force_update )) && [[ -s "$pat_file" ]]; then
+    proton-pass-refresh
+    return $?
+  fi
+
   local proton_pat
 
   read -rs 'proton_pat?Jeton Proton Pass du coffre CLI : ' || return 1
@@ -12,7 +30,15 @@ proton-cli-login() {
     return 1
   fi
 
-  PROTON_PASS_PERSONAL_ACCESS_TOKEN="$proton_pat" pass-cli login
+  pass-cli logout --force >/dev/null 2>&1 || true
+  PROTON_PASS_PERSONAL_ACCESS_TOKEN="$proton_pat" pass-cli login || return $?
+
+  mkdir -p "$pat_dir" && chmod 700 "$pat_dir"
+  (
+    umask 077
+    printf '%s\n' "$proton_pat" > "$pat_file"
+  )
+  chmod 600 "$pat_file"
 }
 
 proton-ssh-start() {
@@ -27,6 +53,9 @@ proton-ssh-start() {
   # ssh-add renvoie 2 si l’agent est inaccessible, 1 s’il répond sans clé.
   SSH_AUTH_SOCK="$socket_path" ssh-add -l >/dev/null 2>&1 || agent_status=$?
   if (( agent_status == 2 )); then
+    if [[ -s "${XDG_CONFIG_HOME:-$HOME/.config}/proton-pass-cli/pat" ]]; then
+      proton-pass-refresh --only-if-expired || return $?
+    fi
     pass-cli ssh-agent daemon start --vault-name CLI \
       --socket-path "$socket_path" \
       --pid-file "$XDG_RUNTIME_DIR/proton-pass-gitea.pid" || return $?
@@ -63,6 +92,9 @@ opencode() {
   esac
 
   setopt localoptions noxtrace
+  if [[ -s "${XDG_CONFIG_HOME:-$HOME/.config}/proton-pass-cli/pat" ]]; then
+    proton-pass-refresh --only-if-expired || return $?
+  fi
   local codix_key genx_key
   codix_key=$(pass-cli item view 'pass://CLI/CODIX/api_key') || return
   if [[ -z "$codix_key" ]]; then

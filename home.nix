@@ -19,6 +19,7 @@
     ./modules/cli/gh.nix
     ./modules/cli/herdr.nix
     ./modules/cli/pi-coding-agent.nix
+    ./modules/cli/proton-pass-cli.nix
 
     # Editors
     ./modules/editors/neovim.nix
@@ -56,7 +57,6 @@
     jq
     yq-go # YAML processor (mikefarah)
     just
-    inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.proton-pass-cli
 
     # Development
     # Antigravity CLI (agy), depuis nixos-unstable.
